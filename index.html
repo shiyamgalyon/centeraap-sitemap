@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Center for Arab American Philanthropy — Interactive Site Map</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    /* ── Reset & base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --caap-teal:    #2a7d6e;
+      --caap-green:   #3aaa8e;
+      --caap-gold:    #c9a227;
+      --caap-purple:  #5b3a7e;
+      --caap-orange:  #e07b39;
+      --caap-dark:    #1a2e2b;
+      --caap-light:   #f4f9f7;
+      --caap-border:  #d0e8e2;
+      --node-r:       6;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--caap-light);
+      color: var(--caap-dark);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--caap-dark);
+      color: #fff;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.35);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    header img { height: 52px; filter: brightness(0) invert(1); }
+    header .titles h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: .5px;
+    }
+    header .titles p {
+      font-size: .8rem;
+      opacity: .7;
+      margin-top: 2px;
+    }
+    header .badge {
+      margin-left: auto;
+      background: var(--caap-gold);
+      color: var(--caap-dark);
+      font-size: .72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    /* ── Controls bar ── */
+    .controls {
+      background: #fff;
+      border-bottom: 1px solid var(--caap-border);
+      padding: 10px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .controls label { font-size: .82rem; font-weight: 600; color: var(--caap-teal); }
+
+    /* click hint */
+  .click-hint { font-size: .75rem; color: #888; margin-left: 8px; }
+    .controls select, .controls input[type=range] { cursor: pointer; }
+    .controls select {
+      padding: 5px 10px;
+      border: 1px solid var(--caap-border);
+      border-radius: 6px;
+      font-size: .82rem;
+      background: var(--caap-light);
+      color: var(--caap-dark);
+    }
+    .btn {
+      padding: 6px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.96); }
+    .btn-primary   { background: var(--caap-teal);   color: #fff; }
+    .btn-secondary { background: var(--caap-border);  color: var(--caap-dark); }
+    .btn-gold      { background: var(--caap-gold);    color: var(--caap-dark); }
+    .btn:hover { filter: brightness(1.1); }
+
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+    .search-wrap input {
+      padding: 5px 12px;
+      border: 1px solid var(--caap-border);
+      border-radius: 20px;
+      font-size: .82rem;
+      width: 200px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .search-wrap input:focus { border-color: var(--caap-teal); }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      padding: 8px 28px;
+      background: #fff;
+      border-bottom: 1px solid var(--caap-border);
+      flex-wrap: wrap;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .78rem;
+      color: #555;
+    }
+    .legend-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Main canvas ── */
+    #canvas-wrap {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+      background: var(--caap-light);
+    }
+    svg#tree {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ── D3 nodes ── */
+    .node circle {
+      stroke-width: 2;
+      transition: r .2s, filter .2s;
+      cursor: pointer;
+    }
+    .node circle:hover { filter: brightness(1.25); }
+    .node.root circle  { r: 14; }
+    .node.l1 circle    { r: 10; }
+    .node.l2 circle    { r: 7; }
+    .node.l3 circle    { r: 5; }
+    .node.l4 circle    { r: 4; }
+
+    .node text {
+      font-size: 12px;
+      fill: var(--caap-teal);
+      pointer-events: none;
+      dominant-baseline: middle;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .node text:hover { fill: var(--caap-gold); }
+    .node.root text { font-weight: 800; font-size: 14px; fill: var(--caap-dark); text-decoration: none; }
+    .node.l1 text   { font-weight: 700; font-size: 12.5px; }
+    .node.l2 text   { font-weight: 600; font-size: 11.5px; }
+    .node.l3 text   { font-size: 11px; }
+    .node.l4 text   { font-size: 10px; fill: #2a7d6e; }
+
+    .link {
+      fill: none;
+      stroke-width: 1.5;
+      opacity: .55;
+    }
+
+    /* highlighted path */
+    .node.highlighted circle { filter: drop-shadow(0 0 6px rgba(201,162,39,.9)); }
+    .node.dimmed circle { opacity: .25; }
+    .node.dimmed text   { opacity: .25; }
+    .link.dimmed        { opacity: .08; }
+
+    /* ── Tooltip ── */
+    #tooltip {
+      position: fixed;
+      background: var(--caap-dark);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: .8rem;
+      max-width: 280px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .15s;
+      z-index: 200;
+      line-height: 1.5;
+      box-shadow: 0 4px 18px rgba(0,0,0,.4);
+    }
+    #tooltip .tt-title { font-weight: 700; margin-bottom: 4px; font-size: .85rem; }
+    #tooltip .tt-url   { font-size: .72rem; opacity: .7; word-break: break-all; }
+    #tooltip .tt-depth { margin-top: 5px; font-size: .72rem; opacity: .6; }
+
+    /* ── Stats bar ── */
+    .stats {
+      background: var(--caap-dark);
+      color: rgba(255,255,255,.75);
+      padding: 6px 28px;
+      font-size: .75rem;
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .stats span b { color: var(--caap-gold); }
+
+    /* ── Breadcrumb panel ── */
+    #breadcrumb {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(26,46,43,.88);
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: .78rem;
+      display: none;
+      gap: 6px;
+      align-items: center;
+      max-width: 90%;
+      flex-wrap: wrap;
+      backdrop-filter: blur(4px);
+    }
+    #breadcrumb span { opacity: .6; }
+    #breadcrumb a {
+      color: var(--caap-gold);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    #breadcrumb a:hover { text-decoration: underline; }
+
+    /* ── Info panel ── */
+    #info-panel {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 280px;
+      background: #fff;
+      border: 1px solid var(--caap-border);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.12);
+      display: none;
+      z-index: 50;
+    }
+    #info-panel .ip-title {
+      font-size: .95rem;
+      font-weight: 700;
+      color: var(--caap-teal);
+      margin-bottom: 6px;
+    }
+    #info-panel .ip-url {
+      font-size: .75rem;
+      color: #777;
+      word-break: break-all;
+      margin-bottom: 10px;
+    }
+    #info-panel .ip-children {
+      font-size: .8rem;
+      color: #555;
+      margin-bottom: 10px;
+    }
+    #info-panel .ip-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #info-panel .ip-close {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      background: none;
+      border: none;
+      font-size: 1.1rem;
+      cursor: pointer;
+      color: #aaa;
+    }
+    #info-panel .ip-close:hover { color: var(--caap-dark); }
+
+    /* ── View toggle ── */
+    .view-toggle {
+      display: flex;
+      gap: 0;
+      border: 1px solid var(--caap-border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .view-toggle button {
+      padding: 5px 12px;
+      border: none;
+      background: #fff;
+      font-size: .78rem;
+      cursor: pointer;
+      font-weight: 600;
+      color: #777;
+      transition: background .2s, color .2s;
+    }
+    .view-toggle button.active {
+      background: var(--caap-teal);
+      color: #fff;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      header { padding: 12px 16px; }
+      .controls { padding: 8px 12px; }
+      .search-wrap { margin-left: 0; width: 100%; }
+      .search-wrap input { width: 100%; }
+      #info-panel { width: calc(100vw - 32px); right: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ HEADER ══ -->
+<header>
+  <div class="titles">
+    <h1>Center for Arab American Philanthropy</h1>
+    <p>Interactive Site Map — centeraap.org</p>
+  </div>
+  <span class="badge">Live Site Map</span>
+</header>
+
+<!-- ══ CONTROLS ══ -->
+<div class="controls">
+  <label>Layout:</label>
+  <div class="view-toggle">
+    <button id="btn-tree" class="active" onclick="setLayout('tree')">Tree</button>
+    <button id="btn-radial" onclick="setLayout('radial')">Radial</button>
+  </div>
+
+  <label>Spacing:</label>
+  <input type="range" id="spacing" min="60" max="220" value="120" step="10"
+         oninput="updateSpacing(this.value)" title="Adjust node spacing" />
+
+  <button class="btn btn-secondary" onclick="expandAll()">Expand All</button>
+  <button class="btn btn-secondary" onclick="collapseAll()">Collapse All</button>
+  <button class="btn btn-primary"   onclick="resetView()">Reset View</button>
+
+  <div class="search-wrap">
+    <input type="text" id="search-input" placeholder="Search pages…" oninput="doSearch(this.value)" />
+    <button class="btn btn-gold" onclick="clearSearch()">✕</button>
+  </div>
+</div>
+
+<!-- ══ LEGEND ══ -->
+<div class="legend">
+  <span style="font-size:.78rem;font-weight:700;color:#555;margin-right:4px;">Depth:</span>
+  <div class="legend-item"><div class="legend-dot" style="background:#1a2e2b;"></div>Root</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#2a7d6e;"></div>Level 1 — Main Sections</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3aaa8e;"></div>Level 2 — Sub-sections</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#c9a227;"></div>Level 3 — Pages</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e07b39;"></div>Level 4 — Deep Pages</div>
+  <span style="margin-left:auto;font-size:.75rem;color:#888;"><b style="color:var(--caap-teal)">Click label</b> to open page · <b style="color:var(--caap-teal)">Click circle</b> to expand/collapse · Drag to pan · Scroll to zoom</span>
+</div>
+
+<!-- ══ STATS ══ -->
+<div class="stats">
+  <span>Total pages: <b id="stat-total">—</b></span>
+  <span>Max depth: <b id="stat-depth">—</b></span>
+  <span>Main sections: <b id="stat-sections">—</b></span>
+  <span>Expanded nodes: <b id="stat-expanded">—</b></span>
+</div>
+
+<!-- ══ CANVAS ══ -->
+<div id="canvas-wrap">
+  <svg id="tree"></svg>
+
+  <!-- Breadcrumb -->
+  <div id="breadcrumb"></div>
+
+  <!-- Info panel -->
+  <div id="info-panel">
+    <button class="ip-close" onclick="closeInfoPanel()">✕</button>
+    <div class="ip-title" id="ip-title"></div>
+    <div class="ip-url"   id="ip-url"></div>
+    <div class="ip-children" id="ip-children"></div>
+    <div class="ip-actions">
+      <a id="ip-visit" href="#" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;font-size:.78rem;">Visit Page ↗</a>
+      <button class="btn btn-secondary" onclick="closeInfoPanel()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TOOLTIP ══ -->
+<div id="tooltip">
+  <div class="tt-title" id="tt-title"></div>
+  <div class="tt-url"   id="tt-url"></div>
+  <div class="tt-depth" id="tt-depth"></div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   DATA
+═══════════════════════════════════════════════════════════ */
+const RAW_DATA = {
+  "text": "centeraap.org",
+  "url": "https://www.centeraap.org/",
+  "children": [
+    {
+      "text": "Home",
+      "url": "https://www.centeraap.org/",
+      "children": []
+    },
+    {
+      "text": "About Us",
+      "url": "https://www.centeraap.org/about-us/",
+      "children": [
+        { "text": "Our Impact",                    "url": "https://www.centeraap.org/about-us/our-impact/", "children": [] },
+        { "text": "Grantmaking & Giving Services", "url": "https://www.centeraap.org/about-us/grantmaking-and-giving-services/", "children": [] },
+        { "text": "Staff",                         "url": "https://www.centeraap.org/about-us/staff/", "children": [] },
+        { "text": "Advisory Board",                "url": "https://www.centeraap.org/about-us/advisory-board/", "children": [] },
+        { "text": "Our Publications",              "url": "https://www.centeraap.org/about-us/our-publications/", "children": [] },
+        { "text": "Contact",                       "url": "https://www.centeraap.org/about-us/contact/", "children": [] }
+      ]
+    },
+    {
+      "text": "Funds",
+      "url": "https://www.centeraap.org/funds/",
+      "children": [
+        {
+          "text": "Types of Funds",
+          "url": "https://www.centeraap.org/funds/types-of-funds/",
+          "children": [
+            { "text": "Impact Area Funds",          "url": "https://www.centeraap.org/funds/types-of-funds/impact-area-funds/", "children": [] },
+            { "text": "Donor-Advised Funds",        "url": "https://www.centeraap.org/funds/types-of-funds/donor-advised-funds/", "children": [] },
+            { "text": "Endowed Funds",              "url": "https://www.centeraap.org/funds/types-of-funds/endowed-funds/", "children": [] },
+            { "text": "Competitive Grantmaking Funds","url": "https://www.centeraap.org/funds/types-of-funds/competitive-grantmaking-funds/", "children": [] },
+            { "text": "Giving Circles",             "url": "https://www.centeraap.org/funds/types-of-funds/giving-circles/", "children": [] }
+          ]
+        },
+        {
+          "text": "View Our Funds",
+          "url": "https://www.centeraap.org/funds/view-our-funds/",
+          "children": [
+            { "text": "Arts and Culture Funds",                     "url": "https://www.centeraap.org/funds/view-our-funds/arts-and-culture-funds/", "children": [] },
+            { "text": "Education and Scholarships",                 "url": "https://www.centeraap.org/funds/view-our-funds/education/", "children": [] },
+            { "text": "Relief and Empowerment",                     "url": "https://www.centeraap.org/funds/view-our-funds/humanitarian-relief/", "children": [] },
+            { "text": "AAAEA Chicago Endowment Fund",               "url": "https://www.centeraap.org/aaaea-chicago-endowment-fund/", "children": [] },
+            { "text": "Bustan Al-Funun Giving Circle",              "url": "https://www.centeraap.org/bustan-al-funun-giving-circle/", "children": [] },
+            { "text": "CAAP Operating Endowment Fund",              "url": "https://www.centeraap.org/funds/view-our-funds/caap-operating-endowment-fund/", "children": [] },
+            { "text": "Community Impact Fund",                      "url": "https://www.centeraap.org/?page_id=17", "children": [] },
+            { "text": "Disaster Relief Fund",                       "url": "https://www.centeraap.org/funds/view-our-funds/disaster-relief-fund/", "children": [] },
+            { "text": "Dr. Philip M. Kayal Fund",                   "url": "https://www.centeraap.org/grants/scholarships/dr-philip-m-kayal-fund-for-arab-american-research/", "children": [] },
+            { "text": "Education Empowers Arab Americans Fund",     "url": "https://www.centeraap.org/education-empowers-arab-americans-fund-2/", "children": [] },
+            { "text": "Empower Women and Children Fund",            "url": "https://www.centeraap.org/empower-women-and-children-fund-2/", "children": [] },
+            { "text": "FLYP Fund",                                  "url": "https://www.centeraap.org/?page_id=533", "children": [] },
+            { "text": "Friends of Alixa Naff Fund",                 "url": "https://www.centeraap.org/friends-of-alixa-naff-fund/", "children": [] },
+            { "text": "Jack G. & Bernice M. Shaheen Scholarship",   "url": "https://www.centeraap.org/jack-g-and-bernice-m-shaheen-endowed-media-scholarship-fund/", "children": [] },
+            { "text": "Michigan Arab Orchestra Fund",               "url": "https://www.centeraap.org/michigan-arab-orchestra-fund/", "children": [] },
+            { "text": "NAAP Arab American Scholarship Fund",        "url": "https://www.centeraap.org/naap-arab-american-scholarship-fund/", "children": [] }
+          ]
+        },
+        { "text": "Start a Fund", "url": "https://www.centeraap.org/funds/start-a-fund/", "children": [] }
+      ]
+    },
+    {
+      "text": "Grants",
+      "url": "https://www.centeraap.org/grants/",
+      "children": [
+        { "text": "Apply for a Scholarship", "url": "https://www.centeraap.org/grants/academic-scholarships/", "children": [] },
+        { "text": "Apply for a Grant",       "url": "https://www.centeraap.org/grants/competitive-grantmaking-programs/", "children": [] },
+        {
+          "text": "Teen Grantmaking Initiative",
+          "url": "https://www.centeraap.org/grants/teen-grantmaking-initiative/",
+          "children": [
+            {
+              "text": "TGI Chapters",
+              "url": "https://www.centeraap.org/grants/teen-grantmaking-initiative/tgi-chapters/",
+              "children": [
+                { "text": "Dearborn",                              "url": "https://www.centeraap.org/grants/teen-grantmaking-initiative/tgi-chapters/dearborn/", "children": [] },
+                { "text": "TGI @ YALLA San Diego",                 "url": "https://www.centeraap.org/?page_id=78", "children": [] },
+                { "text": "TGI @ Somali Family Service of San Diego","url": "https://www.centeraap.org/?page_id=79", "children": [] }
+              ]
+            },
+            { "text": "New Member Application", "url": "https://www.centeraap.org/grants/teen-grantmaking-initiative/tgi-application/", "children": [] }
+          ]
+        },
+        { "text": "View Our Past Grants", "url": "https://www.centeraap.org/grants/view-our-past-grants/", "children": [] }
+      ]
+    },
+    { "text": "Events",  "url": "https://www.centeraap.org/events-calendar/", "children": [] },
+    { "text": "Donate",  "url": "https://www.centeraap.org/donate/",           "children": [] },
+    { "text": "Blog",    "url": "https://www.centeraap.org/blog/",             "children": [] },
+    { "text": "Newsletter","url": "https://www.centeraap.org/newsletter/",     "children": [] },
+    { "text": "Fund-Holder Login","url": "https://www.centeraap.org/donor-login/","children": [] },
+    { "text": "Privacy Policy","url": "https://www.centeraap.org/privacy-policy/","children": [] }
+  ]
+};
+
+/* ═══════════════════════════════════════════════════════════
+   COLOUR PALETTE BY DEPTH
+═══════════════════════════════════════════════════════════ */
+const DEPTH_COLORS = ['#1a2e2b','#2a7d6e','#3aaa8e','#c9a227','#e07b39'];
+const LINK_COLORS  = ['#2a7d6e','#3aaa8e','#5bc4a8','#c9a227','#e07b39'];
+
+function depthColor(d) { return DEPTH_COLORS[Math.min(d, DEPTH_COLORS.length-1)]; }
+function linkColor(d)  { return LINK_COLORS[Math.min(d, LINK_COLORS.length-1)]; }
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════ */
+let layout   = 'tree';
+let spacing  = 120;
+let root, svg, g, zoom;
+let nodeSelection, linkSelection;
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════ */
+function init() {
+  root = d3.hierarchy(RAW_DATA);
+
+  // Collapse nodes beyond depth 2 initially
+  root.descendants().forEach(d => {
+    if (d.depth > 1 && d.children) {
+      d._children = d.children;
+      d.children  = null;
+    }
+  });
+
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth  || 1200;
+  const H = wrap.clientHeight || 700;
+
+  svg = d3.select('#tree')
+    .attr('width', W)
+    .attr('height', H);
+
+  zoom = d3.zoom()
+    .scaleExtent([.1, 4])
+    .on('zoom', e => g.attr('transform', e.transform));
+
+  svg.call(zoom);
+
+  g = svg.append('g');
+
+  // Defs: arrowhead
+  svg.append('defs').append('marker')
+    .attr('id','arrow')
+    .attr('viewBox','0 -5 10 10')
+    .attr('refX', 14).attr('refY', 0)
+    .attr('markerWidth', 6).attr('markerHeight', 6)
+    .attr('orient','auto')
+    .append('path')
+    .attr('d','M0,-5L10,0L0,5')
+    .attr('fill','#3aaa8e')
+    .attr('opacity',.5);
+
+  updateStats();
+  update(root);
+  centerView();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LAYOUT HELPERS
+═══════════════════════════════════════════════════════════ */
+function getTreeLayout() {
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth  || 1200;
+  const H = wrap.clientHeight || 700;
+
+  if (layout === 'radial') {
+    return d3.tree()
+      .size([2 * Math.PI, Math.min(W, H) / 2 - 80])
+      .separation((a, b) => (a.parent === b.parent ? 1 : 2) / a.depth);
+  }
+  return d3.tree().nodeSize([spacing * .55, spacing]);
+}
+
+function nodeX(d) {
+  if (layout === 'radial') {
+    return d.y * Math.cos(d.x - Math.PI / 2);
+  }
+  return d.y;
+}
+function nodeY(d) {
+  if (layout === 'radial') {
+    return d.y * Math.sin(d.x - Math.PI / 2);
+  }
+  return d.x;
+}
+
+function linkPath(d) {
+  if (layout === 'radial') {
+    return d3.linkRadial()
+      .angle(n => n.x)
+      .radius(n => n.y)(d);
+  }
+  return d3.linkHorizontal()
+    .x(n => n.y)
+    .y(n => n.x)(d);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UPDATE (render)
+═══════════════════════════════════════════════════════════ */
+const DURATION = 400;
+
+function update(source) {
+  const treeLayout = getTreeLayout();
+  treeLayout(root);
+
+  const nodes = root.descendants();
+  const links = root.links();
+
+  // ── Links ──
+  const link = g.selectAll('.link').data(links, d => d.target.data.url + d.target.data.text);
+
+  const linkEnter = link.enter().append('path')
+    .attr('class','link')
+    .attr('d', () => {
+      const o = { x: source.x0 ?? source.x, y: source.y0 ?? source.y };
+      return linkPath({ source: o, target: o });
+    })
+    .attr('stroke', d => linkColor(d.source.depth))
+    .attr('opacity', 0);
+
+  linkEnter.merge(link)
+    .transition().duration(DURATION)
+    .attr('d', linkPath)
+    .attr('stroke', d => linkColor(d.source.depth))
+    .attr('opacity', .55);
+
+  link.exit()
+    .transition().duration(DURATION)
+    .attr('d', () => {
+      const o = { x: source.x, y: source.y };
+      return linkPath({ source: o, target: o });
+    })
+    .attr('opacity', 0)
+    .remove();
+
+  // ── Nodes ──
+  const node = g.selectAll('.node').data(nodes, d => d.data.url + d.data.text);
+
+  const nodeEnter = node.enter().append('g')
+    .attr('class', d => `node l${d.depth} ${d.depth === 0 ? 'root' : ''}`)
+    .attr('transform', () => {
+      const ox = source.x0 ?? source.x;
+      const oy = source.y0 ?? source.y;
+      return layout === 'radial'
+        ? `translate(${oy * Math.cos(ox - Math.PI/2)},${oy * Math.sin(ox - Math.PI/2)})`
+        : `translate(${oy},${ox})`;
+    })
+    .attr('opacity', 0)
+    .on('mouseover', showTooltip)
+    .on('mousemove', moveTooltip)
+    .on('mouseout',  hideTooltip);
+
+  // Circle: click to expand/collapse
+  nodeEnter.append('circle')
+    .attr('r', d => [14,10,7,5,4][Math.min(d.depth, 4)])
+    .attr('fill', d => depthColor(d.depth))
+    .attr('stroke', d => d3.color(depthColor(d.depth)).brighter(.8))
+    .attr('stroke-width', 2)
+    .style('cursor', d => (d.children || d._children) ? 'pointer' : 'default')
+    .on('click', (event, d) => { event.stopPropagation(); toggle(d); });
+
+  // Expand indicator ring
+  nodeEnter.filter(d => d._children)
+    .append('circle')
+    .attr('class','expand-ring')
+    .attr('r', d => [18,14,11,9,8][Math.min(d.depth, 4)])
+    .attr('fill','none')
+    .attr('stroke', d => depthColor(d.depth))
+    .attr('stroke-width', 1.5)
+    .attr('stroke-dasharray','3,3')
+    .attr('opacity',.5);
+
+  // Text label: click to open URL
+  nodeEnter.append('text')
+    .attr('dy', '.31em')
+    .attr('x', d => (d.children || d._children) ? -14 : 14)
+    .attr('text-anchor', d => (d.children || d._children) ? 'end' : 'start')
+    .style('pointer-events', d => d.depth === 0 ? 'none' : 'all')
+    .style('cursor', d => d.depth === 0 ? 'default' : 'pointer')
+    .text(d => d.data.text)
+    .on('click', (event, d) => {
+      event.stopPropagation();
+      if (d.depth > 0 && d.data.url) window.open(d.data.url, '_blank', 'noopener');
+    })
+    .on('mouseover', function(event, d) {
+      if (d.depth > 0) d3.select(this).attr('fill', 'var(--caap-gold)');
+      showTooltip(event, d);
+    })
+    .on('mouseout', function(event, d) {
+      d3.select(this).attr('fill', d.depth === 0 ? 'var(--caap-dark)' : 'var(--caap-teal)');
+      hideTooltip();
+    })
+    .clone(true).lower()
+    .attr('stroke','var(--caap-light)')
+    .attr('stroke-width', 3)
+    .attr('fill','none')
+    .style('pointer-events','none');
+
+  const nodeMerge = nodeEnter.merge(node);
+
+  nodeMerge.transition().duration(DURATION)
+    .attr('transform', d => layout === 'radial'
+      ? `translate(${nodeX(d)},${nodeY(d)})`
+      : `translate(${d.y},${d.x})`)
+    .attr('opacity', 1);
+
+  // Update expand rings
+  nodeMerge.select('.expand-ring')
+    .attr('r', d => [18,14,11,9,8][Math.min(d.depth, 4)])
+    .attr('opacity', d => d._children ? .5 : 0);
+
+  // Update text anchor
+  nodeMerge.select('text')
+    .attr('x', d => (d.children || d._children) ? -14 : 14)
+    .attr('text-anchor', d => (d.children || d._children) ? 'end' : 'start')
+    .attr('fill', d => d.depth === 0 ? 'var(--caap-dark)' : 'var(--caap-teal)')
+    .text(d => d.data.text);
+
+  node.exit()
+    .transition().duration(DURATION)
+    .attr('transform', () => layout === 'radial'
+      ? `translate(${nodeX(source)},${nodeY(source)})`
+      : `translate(${source.y},${source.x})`)
+    .attr('opacity', 0)
+    .remove();
+
+  // Store positions
+  nodes.forEach(d => { d.x0 = d.x; d.y0 = d.y; });
+
+  updateStats();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOGGLE
+═══════════════════════════════════════════════════════════ */
+function toggle(d) {
+  if (d.children) {
+    d._children = d.children;
+    d.children  = null;
+  } else if (d._children) {
+    d.children  = d._children;
+    d._children = null;
+  }
+  update(d);
+  showBreadcrumb(d);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EXPAND / COLLAPSE ALL
+═══════════════════════════════════════════════════════════ */
+function expandAll() {
+  root.descendants().forEach(d => {
+    if (d._children) { d.children = d._children; d._children = null; }
+  });
+  update(root);
+}
+function collapseAll() {
+  root.descendants().forEach(d => {
+    if (d.depth > 0 && d.children) { d._children = d.children; d.children = null; }
+  });
+  update(root);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LAYOUT SWITCH
+═══════════════════════════════════════════════════════════ */
+function setLayout(l) {
+  layout = l;
+  document.getElementById('btn-tree').classList.toggle('active', l === 'tree');
+  document.getElementById('btn-radial').classList.toggle('active', l === 'radial');
+  update(root);
+  setTimeout(centerView, DURATION + 50);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SPACING
+═══════════════════════════════════════════════════════════ */
+function updateSpacing(v) {
+  spacing = +v;
+  update(root);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RESET VIEW
+═══════════════════════════════════════════════════════════ */
+function resetView() {
+  centerView();
+}
+function centerView() {
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth  || 1200;
+  const H = wrap.clientHeight || 700;
+  svg.transition().duration(500)
+    .call(zoom.transform, d3.zoomIdentity.translate(W * .15, H * .5).scale(.85));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOOLTIP
+═══════════════════════════════════════════════════════════ */
+const tooltip = document.getElementById('tooltip');
+const DEPTH_LABELS = ['Root','Main Section','Sub-section','Page','Deep Page'];
+
+function showTooltip(event, d) {
+  document.getElementById('tt-title').textContent = d.data.text;
+  document.getElementById('tt-url').textContent   = d.data.url;
+  document.getElementById('tt-depth').textContent =
+    `Depth: ${d.depth} — ${DEPTH_LABELS[Math.min(d.depth, 4)]}` +
+    (d._children ? ` · ${d._children.length} collapsed children` :
+     d.children  ? ` · ${d.children.length} children` : '') +
+    (d.depth > 0 ? ' · Click label to open ↗' : '');
+  tooltip.style.opacity = '1';
+  moveTooltip(event);
+}
+function moveTooltip(event) {
+  const x = event.clientX + 14;
+  const y = event.clientY - 10;
+  tooltip.style.left = Math.min(x, window.innerWidth - 300) + 'px';
+  tooltip.style.top  = Math.min(y, window.innerHeight - 120) + 'px';
+}
+function hideTooltip() { tooltip.style.opacity = '0'; }
+
+/* ═══════════════════════════════════════════════════════════
+   INFO PANEL
+═══════════════════════════════════════════════════════════ */
+function openInfoPanel(d) {
+  const panel = document.getElementById('info-panel');
+  document.getElementById('ip-title').textContent = d.data.text;
+  document.getElementById('ip-url').textContent   = d.data.url;
+  const childCount = (d.children || d._children || []).length;
+  document.getElementById('ip-children').textContent =
+    childCount ? `${childCount} child page${childCount>1?'s':''}` : 'Leaf page (no children)';
+  document.getElementById('ip-visit').href = d.data.url;
+  panel.style.display = 'block';
+}
+function closeInfoPanel() {
+  document.getElementById('info-panel').style.display = 'none';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BREADCRUMB
+═══════════════════════════════════════════════════════════ */
+function showBreadcrumb(d) {
+  const bc = document.getElementById('breadcrumb');
+  const ancestors = d.ancestors().reverse();
+  bc.innerHTML = ancestors.map((a, i) =>
+    i < ancestors.length - 1
+      ? `<a href="${a.data.url}" target="_blank" rel="noopener">${a.data.text}</a><span>›</span>`
+      : `<strong>${a.data.text}</strong>`
+  ).join('');
+  bc.style.display = 'flex';
+  setTimeout(() => { bc.style.display = 'none'; }, 5000);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SEARCH
+═══════════════════════════════════════════════════════════ */
+function doSearch(q) {
+  q = q.trim().toLowerCase();
+  if (!q) { clearSearch(); return; }
+
+  const allNodes = g.selectAll('.node');
+  const allLinks = g.selectAll('.link');
+
+  const matches = new Set();
+  root.descendants().forEach(d => {
+    if (d.data.text.toLowerCase().includes(q) || d.data.url.toLowerCase().includes(q)) {
+      matches.add(d);
+      // Also mark ancestors
+      d.ancestors().forEach(a => matches.add(a));
+    }
+  });
+
+  allNodes.classed('highlighted', d => matches.has(d) && d.data.text.toLowerCase().includes(q));
+  allNodes.classed('dimmed',      d => !matches.has(d));
+  allLinks.classed('dimmed',      d => !matches.has(d.source) || !matches.has(d.target));
+}
+function clearSearch() {
+  document.getElementById('search-input').value = '';
+  g.selectAll('.node').classed('highlighted', false).classed('dimmed', false);
+  g.selectAll('.link').classed('dimmed', false);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STATS
+═══════════════════════════════════════════════════════════ */
+function updateStats() {
+  const all = root.descendants();
+  const expanded = all.filter(d => d.children).length;
+  document.getElementById('stat-total').textContent    = all.length;
+  document.getElementById('stat-depth').textContent    = d3.max(all, d => d.depth);
+  document.getElementById('stat-sections').textContent = (root.children || []).length;
+  document.getElementById('stat-expanded').textContent = expanded;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RESIZE
+═══════════════════════════════════════════════════════════ */
+window.addEventListener('resize', () => {
+  const wrap = document.getElementById('canvas-wrap');
+  svg.attr('width', wrap.clientWidth).attr('height', wrap.clientHeight);
+});
+
+/* ═══════════════════════════════════════════════════════════
+   KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { clearSearch(); closeInfoPanel(); }
+  if (e.key === 'e' && !e.ctrlKey) expandAll();
+  if (e.key === 'c' && !e.ctrlKey) collapseAll();
+  if (e.key === 'r' && !e.ctrlKey) resetView();
+});
+
+/* ═══════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════ */
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
